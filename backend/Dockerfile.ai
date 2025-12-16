@@ -1,0 +1,18 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+COPY requirements-ai.txt .
+
+# Install build dependencies for heavy ML libs
+RUN apt-get update && apt-get install -y build-essential && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir -r requirements-ai.txt
+
+COPY . .
+
+# Environment variable for port, default to 8001
+ENV PORT=8001
+
+# Command to run the application (Uses main_ai.py)
+CMD ["uvicorn", "app.main_ai:app", "--host", "0.0.0.0", "--port", "8001"]
