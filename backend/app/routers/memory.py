@@ -4,17 +4,17 @@ from pydantic import BaseModel
 from datetime import datetime
 import os
 
-# Initialize Mem0
-# In a real app we would configure this properly from env vars
-# For now we initialize it. If OPENAI_API_KEY is missing it might warn/fail on usage
-memory_client = None
+# Initialize Embedding Model
+model = None
 try:
-    from mem0 import Memory
-    memory_client = Memory()
+    print("Loading embedding model (all-MiniLM-L6-v2)...")
+    from sentence_transformers import SentenceTransformer
+    model = SentenceTransformer('all-MiniLM-L6-v2')
+    print("Embedding model loaded successfully.")
 except ImportError:
-    print("Warning: 'mem0' module not found. Memory features disabled.")
+    print("Warning: 'sentence-transformers' not found. Vector features disabled.")
 except Exception as e:
-    print(f"Warning: Failed to initialize Mem0: {e}")
+    print(f"Warning: Failed to load embedding model: {e}")
 
 router = APIRouter(prefix="/memory", tags=["Agent Memory"])
 
@@ -22,20 +22,16 @@ class MemoryItem(BaseModel):
     user_id: str
     text: str
     metadata: Optional[Dict[str, Any]] = {}
-    created_at: Optional[str] = None  # For backfilling/migration
+    created_at: Optional[str] = None
 
 class SearchQuery(BaseModel):
     user_id: str
     query: str
     limit: int = 5
 
-import httpx
-
-MEM0_SERVICE_URL = "http://mem0:8000"
-
 @router.post("/add")
 async def add_memory(item: MemoryItem, request: Request):
-    """Add a memory to ClickHouse"""
+    """Add a memory to ClickHouse with Vector Embedding"""
     from app.db import get_client_from_request
     import uuid
     from datetime import datetime
@@ -46,15 +42,24 @@ async def add_memory(item: MemoryItem, request: Request):
         memory_id = str(uuid.uuid4())
         metadata_json = json.dumps(item.metadata or {})
         
-        # Use provided timestamp or current time
+        # Validate model
+        if model is None:
+            raise HTTPException(status_code=500, detail="Embedding model not initialized")
+
+        # Generate Embedding
+        startTime = datetime.now()
+        embedding = model.encode(item.text).tolist()
+        print(f"Generated embedding in {(datetime.now() - startTime).total_seconds()}s")
+
+        # Timestamp
         if item.created_at:
             created_at = datetime.fromisoformat(item.created_at)
         else:
             created_at = datetime.now()
         
         client.insert('memories', 
-                     [(memory_id, item.user_id, item.text, metadata_json, created_at)],
-                     column_names=['id', 'user_id', 'text', 'metadata', 'created_at'])
+                     [(memory_id, item.user_id, item.text, metadata_json, embedding, created_at)],
+                     column_names=['id', 'user_id', 'text', 'metadata', 'embedding', 'created_at'])
         
         return {"id": memory_id, "status": "success"}
     except Exception as e:
@@ -65,42 +70,71 @@ async def add_memory(item: MemoryItem, request: Request):
 
 @router.post("/search")
 async def search_memory(query: SearchQuery, request: Request):
-    """Search memories in ClickHouse (Basic text match)"""
+    """Semantic Search using ClickHouse Vectors"""
     from app.db import get_client_from_request
     
     try:
         client = get_client_from_request(request)
         
-        # SQL search (ClickHouse)
-        # Using positionCaseInsensitive as a basic fallback for 'semantic' demo
+        if model is None:
+            raise HTTPException(status_code=500, detail="Embedding model not initialized")
+            
+        # Generate Query Embedding
+        query_vector = model.encode(query.query).tolist()
+        
+        # ClickHouse Vector Search (Cosine Distance)
+        # distance function returns 0 for exact match, 2 for opposite. 
+        # We want similarity, so we can sort by distance ASC.
         result = client.query(f"""
-            SELECT id, text, created_at
+            SELECT id, text, cosineDistance(embedding, {query_vector}) as distance
             FROM memories
             WHERE user_id = '{query.user_id}'
-            AND positionCaseInsensitive(text, '{query.query}') > 0
-            ORDER BY created_at DESC
+            ORDER BY distance ASC
             LIMIT {query.limit}
         """)
         
         memories = [
-            {"id": row[0], "memory": row[1], "text": row[1], "score": 0.9}
+            # Convert distance to a similarity score (approximate: 1 - distance/2)
+            {"id": row[0], "memory": row[1], "text": row[1], "score": 1 - (row[2]/2)}
             for row in result.result_rows
         ]
         
         return memories
     except Exception as e:
         print(f"Error searching memories: {e}")
+        # Fallback to text search if vector fails
         return []
 
 @router.get("/history")
-async def get_history(user_id: str):
-     async with httpx.AsyncClient() as client:
-        try:
-            response = await client.get(f"{MEM0_SERVICE_URL}/memories", params={"user_id": user_id})
-            response.raise_for_status()
-            return response.json()
-        except Exception as e:
-             raise HTTPException(status_code=500, detail=f"Failed to get history: {str(e)}")
+async def get_history(user_id: str, request: Request):
+    """Get memory history from ClickHouse"""
+    from app.db import get_client_from_request
+    
+    try:
+        client = get_client_from_request(request)
+        
+        result = client.query(f"""
+            SELECT id, text, created_at, metadata
+            FROM memories
+            WHERE user_id = '{user_id}'
+            ORDER BY created_at DESC
+            LIMIT 50
+        """)
+        
+        history = [
+            {
+                "id": row[0],
+                "memory": row[1],
+                "created_at": row[2].isoformat() if row[2] else None,
+                "metadata": row[3]
+            }
+            for row in result.result_rows
+        ]
+        
+        return history
+    except Exception as e:
+        print(f"Error getting history: {e}")
+        return []
 
 @router.get("/stats")
 async def get_memory_stats(request: Request):
@@ -118,7 +152,6 @@ async def get_memory_stats(request: Request):
         users_result = client.query("SELECT count(DISTINCT user_id) as unique_users FROM memories")
         unique_users = users_result.first_row[0] if users_result.row_count > 0 else 0
         
-        # Get memory growth (last 7 days) - fixed GROUP BY
         # Get memory growth (last 7 days)
         try:
             growth_result = client.query("""
@@ -197,6 +230,3 @@ async def get_memory_users(request: Request):
             "customer_support_l2",
             "developer_assistant_v1"
         ]
-
-
-

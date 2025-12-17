@@ -247,13 +247,14 @@ def init_db():
                 ORDER BY (timestamp, agent)
             """)
 
-            # 13. Memories Table
+            # 13. Memories Table (Expanded for Vector Search)
             client.command("""
                 CREATE TABLE IF NOT EXISTS memories (
                     id String,
                     user_id String,
                     text String,
                     metadata String,
+                    embedding Array(Float32),
                     created_at DateTime
                 ) ENGINE = MergeTree()
                 ORDER BY (user_id, created_at)

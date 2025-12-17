@@ -103,29 +103,6 @@ services:
     networks:
       - app-network
 
-  qdrant:
-    image: qdrant/qdrant:latest
-    ports:
-      - "8015:6333"
-    volumes:
-      - qdrant_data:/qdrant/storage
-    networks:
-      - app-network
-
-  mem0:
-    build:
-      context: ./mem0_repo/server
-    ports:
-      - "8016:8000"
-    environment:
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
-      - QDRANT_HOST=qdrant
-      - QDRANT_PORT=6333
-    depends_on:
-      - qdrant
-    networks:
-      - app-network
-
   phoenix:
     image: arizephoenix/phoenix:latest
     ports:
@@ -167,7 +144,6 @@ services:
 
 volumes:
   clickhouse_data:
-  qdrant_data:
   langflow_data:
 
 

@@ -9,7 +9,8 @@ httpx==0.25.0
 litellm>=1.42.7
 ragas==0.0.22
 deepeval==0.20.0
-mem0ai==0.0.12
+mem0ai==0.0.12 # Can be removed later
+sentence-transformers==3.0.1
 
 arize-phoenix>=4.0.0
 opentelemetry-api
