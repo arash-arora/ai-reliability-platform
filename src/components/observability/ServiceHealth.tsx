@@ -55,7 +55,8 @@ export function ServiceHealth() {
     queryKey: ['health-charts'],
     queryFn: async () => {
       return apiFetch('/observability/charts');
-    }
+    },
+    refetchInterval: 5000 // Refresh every 5 seconds
   });
 
   const { data: stats } = useQuery({
@@ -63,7 +64,7 @@ export function ServiceHealth() {
     queryFn: async () => {
       return apiFetch('/observability/stats');
     },
-    refetchInterval: 10000 // Refresh every 10 seconds
+    refetchInterval: 5000 // Refresh every 5 seconds
   });
 
   const latencyData = charts?.latency || [];

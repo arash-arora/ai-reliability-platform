@@ -47,6 +47,8 @@ const EvaluationRunsTable: React.FC = () => {
 
     useEffect(() => {
         fetchRuns();
+        const interval = setInterval(fetchRuns, 5000);
+        return () => clearInterval(interval);
     }, []);
 
     const formatDate = (isoString: string) => {
@@ -145,9 +147,38 @@ const EvaluationRunsTable: React.FC = () => {
                                                 variant="ghost"
                                                 size="sm"
                                                 onClick={() => navigate(`/observability?trace_id=${run.run_id}`)}
-                                                className="gap-1 h-8 text-xs bg-primary/10 hover:bg-primary/20 text-primary"
+                                                className="gap-1 h-8 text-xs bg-primary/10 hover:bg-primary/20 text-primary mr-2"
                                             >
                                                 Trace <ExternalLink className="w-3 h-3" />
+                                            </Button>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={async () => {
+                                                    try {
+                                                        const btn = document.getElementById(`rerun-${run.id}`);
+                                                        if (btn) {
+                                                            btn.innerHTML = '<span class="animate-spin">↻</span>';
+                                                            btn.setAttribute('disabled', 'true');
+                                                        }
+                                                        await apiFetch(`/evaluations/trace/${run.run_id}`, { method: 'POST' });
+                                                        // Refresh list after a short delay to allow DB insert
+                                                        setTimeout(fetchRuns, 1000);
+                                                    } catch (e) {
+                                                        console.error(e);
+                                                        alert("Re-run failed");
+                                                    } finally {
+                                                        const btn = document.getElementById(`rerun-${run.id}`);
+                                                        if (btn) {
+                                                            btn.innerText = 'Re-run';
+                                                            btn.removeAttribute('disabled');
+                                                        }
+                                                    }
+                                                }}
+                                                id={`rerun-${run.id}`}
+                                                className="h-8 text-xs"
+                                            >
+                                                Re-run
                                             </Button>
                                         </TableCell>
                                     </TableRow>

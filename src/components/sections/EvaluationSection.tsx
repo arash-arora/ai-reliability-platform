@@ -29,8 +29,8 @@ export function EvaluationSection() {
   };
 
   useEffect(() => {
-    const loadData = async () => {
-      setLoading(true);
+    const loadData = async (isInitial = false) => {
+      if (isInitial) setLoading(true);
       await Promise.all([
         safeFetch('/evaluations/layers', setLayers),
         safeFetch('/evaluations/radar', setRadar),
@@ -38,9 +38,12 @@ export function EvaluationSection() {
         safeFetch('/evaluations/agents', setAgents),
         safeFetch('/evaluations/workflows', setWorkflows)
       ]);
-      setLoading(false);
+      if (isInitial) setLoading(false);
     };
-    loadData();
+    
+    loadData(true);
+    const interval = setInterval(() => loadData(false), 5000);
+    return () => clearInterval(interval);
   }, []);
 
   // Use loading state if needed for initial render or strict null checks

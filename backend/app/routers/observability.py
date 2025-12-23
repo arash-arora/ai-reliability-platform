@@ -380,37 +380,40 @@ def get_charts(client = Depends(get_client)):
         
         # Latency (avg duration over time)
         latency_query = """
-            SELECT formatDateTime(toStartOfHour(start_time), '%H:%M') as time, avg(dateDiff('millisecond', start_time, end_time)) as p50 
+            SELECT toStartOfMinute(start_time) as time_bucket, avg(dateDiff('millisecond', start_time, end_time)) as p50 
             FROM traces 
-            GROUP BY time 
-            ORDER BY time
-            LIMIT 10
+            WHERE start_time > now() - INTERVAL 30 MINUTE
+            GROUP BY time_bucket 
+            ORDER BY time_bucket
+            LIMIT 30
         """
         latency_res = client.query(latency_query).result_rows
-        latency_data = [{"time": row[0], "p50": row[1], "p95": row[1] * 1.5, "p99": row[1] * 2} for row in latency_res]
+        latency_data = [{"time": row[0].strftime('%H:%M'), "p50": row[1], "p95": row[1] * 1.5, "p99": row[1] * 2} for row in latency_res]
 
         # Error Rate
         error_query = """
-            SELECT formatDateTime(toStartOfHour(start_time), '%H:%M') as time, 
+            SELECT toStartOfMinute(start_time) as time_bucket, 
                    countIf(attributes['status'] = 'error') / count(*) as rate
             FROM traces
-            GROUP BY time
-            ORDER BY time
-            LIMIT 10
+            WHERE start_time > now() - INTERVAL 30 MINUTE
+            GROUP BY time_bucket
+            ORDER BY time_bucket
+            LIMIT 30
         """
         error_res = client.query(error_query).result_rows
-        error_data = [{"time": row[0], "rate": row[1]} for row in error_res]
+        error_data = [{"time": row[0].strftime('%H:%M'), "rate": row[1]} for row in error_res]
 
         # Throughput
         throughput_query = """
-            SELECT formatDateTime(toStartOfHour(start_time), '%H:%M') as time, count(*) as requests
+            SELECT toStartOfMinute(start_time) as time_bucket, count(*) as requests
             FROM traces
-            GROUP BY time
-            ORDER BY time
-            LIMIT 10
+            WHERE start_time > now() - INTERVAL 30 MINUTE
+            GROUP BY time_bucket
+            ORDER BY time_bucket
+            LIMIT 30
         """
         throughput_res = client.query(throughput_query).result_rows
-        throughput_data = [{"time": row[0], "requests": row[1]} for row in throughput_res]
+        throughput_data = [{"time": row[0].strftime('%H:%M'), "requests": row[1]} for row in throughput_res]
 
         return {
             "latency": latency_data,

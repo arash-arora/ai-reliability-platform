@@ -1,7 +1,6 @@
 import time
 import uuid
 import random
-from datetime import datetime
 from platform_client import PlatformClient
 
 def simulate_agent_think_time():

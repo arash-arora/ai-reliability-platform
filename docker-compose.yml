@@ -132,7 +132,7 @@ services:
   langflow:
     image: langflowai/langflow:latest
     ports:
-      - "8021:7860"
+      - "8022:7860"
     environment:
       - LANGFLOW_AUTO_LOGIN=true
       - LANGFLOW_HOST=0.0.0.0

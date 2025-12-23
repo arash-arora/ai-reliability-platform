@@ -51,7 +51,7 @@ export function LogStream() {
     queryFn: async () => {
       return apiFetch('/observability/logs/grouped');
     },
-    refetchInterval: 10000 // Poll every 10 seconds
+    refetchInterval: 5000 // Poll every 5 seconds
   });
 
   const toggleGroup = (traceId: string) => {

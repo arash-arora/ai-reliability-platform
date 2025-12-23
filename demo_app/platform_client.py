@@ -472,7 +472,7 @@ class PlatformClient:
         try:
             response = requests.post(url, json=evaluation_data, timeout=5)
             response.raise_for_status()
-            print(f"[Evaluation] Logged: run_id={evaluation_data.get(\"run_id\")}")
+            print(f"[Evaluation] Logged: run_id={evaluation_data.get('run_id')}")
             return response.json()
         except requests.exceptions.RequestException as e:
             print(f"[Evaluation] Failed to log: {e}")

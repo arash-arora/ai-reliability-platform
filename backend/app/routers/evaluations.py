@@ -11,6 +11,73 @@ import asyncio
 
 router = APIRouter(prefix="/evaluations", tags=["Evaluations"])
 
+@router.post("/trace/{trace_id}")
+async def evaluate_specific_trace(trace_id: str, background_tasks: BackgroundTasks, client = Depends(get_client)):
+    """
+    Manually triggers evaluation for a specific trace.
+    """
+    try:
+        # 1. Fetch trace spans to reconstruct input/output
+        # Using a simple query similar to observability.py
+        query = f"SELECT name, service, attributes FROM traces WHERE trace_id = '{trace_id}' ORDER BY start_time"
+        result = client.query(query)
+        
+        if not result.result_rows:
+            raise HTTPException(status_code=404, detail="Trace not found")
+            
+        # 2. Extract Input/Output (Heuristic)
+        trace_input = "Unknown input"
+        trace_output = "Unknown output"
+        
+        # Simple heuristic: Look for root span or spans with 'llm' in name
+        rows = result.result_rows
+        
+        # Try to find LLM span first
+        llm_span = next((r for r in rows if "llm" in r[0].lower()), None)
+        root_span = rows[0]
+        
+        target_span = llm_span if llm_span else root_span
+        
+        # Extract from attributes if available
+        # Attributes are returned as dict in ClickHouse connect if it's a Map
+        attrs = target_span[2] 
+        if isinstance(attrs, dict):
+            # Check for common keys
+            if "input" in attrs: trace_input = str(attrs["input"])
+            elif "llm.input" in attrs: trace_input = str(attrs["llm.input"])
+            elif "system.prompt" in attrs: trace_input = str(attrs["system.prompt"])
+            
+            if "output" in attrs: trace_output = str(attrs["output"])
+            elif "llm.output" in attrs: trace_output = str(attrs["llm.output"])
+            elif "response" in attrs: trace_output = str(attrs["response"])
+            
+        # 3. Run Evaluation via Phoenix Service
+        phoenix = PhoenixService()
+        metrics = await phoenix.evaluate_trace(trace_id, trace_input, trace_output)
+        
+        # 4. Log Result
+        # We use a dummy run_id that matches trace_id to link them
+        data = [(
+            str(uuid.uuid4()),
+            trace_id, # run_id = trace_id for direct linkage
+            target_span[1], # service/agent name
+            "manual_trace_eval",
+            metrics,
+            datetime.utcnow()
+        )]
+        
+        client.insert('evaluations', data, column_names=['id', 'run_id', 'agent', 'dataset', 'metrics', 'timestamp'])
+        
+        return {
+            "status": "success",
+            "trace_id": trace_id,
+            "metrics": metrics
+        }
+        
+    except Exception as e:
+        print(f"Error evaluating trace {trace_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 @router.post("/run")
 async def trigger_evaluation(request: EvaluationRunRequest, background_tasks: BackgroundTasks, client = Depends(get_client)):
     """

@@ -63,6 +63,21 @@ export function TraceViewer() {
   const [agentFilter, setAgentFilter] = useState<string>('all');
   const [traceIdFilter, setTraceIdFilter] = useState('');
   const [expandedSpan, setExpandedSpan] = useState<string | null>(null);
+  const [isEvaluating, setIsEvaluating] = useState(false);
+
+  const handleEvaluateTrace = async () => {
+    if (!selectedTrace) return;
+    setIsEvaluating(true);
+    try {
+      await apiFetch(`/evaluations/trace/${selectedTrace}`, { method: 'POST' });
+      alert("Evaluation completed! Metrics logged.");
+    } catch (e) {
+      console.error("Evaluation failed", e);
+      alert("Evaluation failed. See console.");
+    } finally {
+      setIsEvaluating(false);
+    }
+  };
 
   const { data: traces = [] } = useQuery<Trace[]>({
     queryKey: ['traces', agentFilter, traceIdFilter],
@@ -72,7 +87,8 @@ export function TraceViewer() {
       if (traceIdFilter) params.append('trace_id', traceIdFilter);
 
       return apiFetch(`/observability/traces?${params.toString()}`);
-    }
+    },
+    refetchInterval: 5000 // Refresh every 5 seconds
   });
 
   // Fetch span details for selected trace
@@ -365,9 +381,23 @@ export function TraceViewer() {
         {/* Trace Detail - Waterfall */}
         <div className="lg:col-span-2 glass-panel">
           <div className="p-3 border-b border-border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="min-w-0">
-              <h3 className="font-medium text-foreground">Trace Waterfall</h3>
-              <p className="text-xs text-muted-foreground font-mono truncate">{selectedTrace || 'No trace selected'}</p>
+            <div className="min-w-0 flex items-center gap-4">
+              <div>
+                <h3 className="font-medium text-foreground">Trace Waterfall</h3>
+                <p className="text-xs text-muted-foreground font-mono truncate">{selectedTrace || 'No trace selected'}</p>
+              </div>
+               {selectedTrace && (
+                <Button 
+                  size="sm" 
+                  variant="outline" 
+                  onClick={handleEvaluateTrace} 
+                  disabled={isEvaluating}
+                  className="h-7 text-xs gap-1"
+                >
+                  <Activity className="w-3 h-3" />
+                  {isEvaluating ? 'Evaluating...' : 'Evaluate Trace'}
+                </Button>
+              )}
             </div>
             <div className="flex items-center gap-4 flex-wrap">
               {[

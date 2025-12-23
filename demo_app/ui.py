@@ -214,9 +214,9 @@ with tab_chat:
                         )
                     
                     # Log Evaluation with metadata
-                    st.session_state.client.log_evaluation(
-                        "TravelWorkflow", 
-                        {
+                    # st.session_state.client.log_evaluation(
+                    #     "TravelWorkflow", 
+                    #     {
                     # 5. Final Output
                     log_ui("System", "✅ Workflow Complete!", level="INFO", icon="🎉")
                     st.success("✅ Travel plan generated successfully!")
